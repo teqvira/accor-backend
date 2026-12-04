@@ -72,6 +72,9 @@ const envSchema = z.object({
   CASHFREE_CLIENT_ID: z.string().optional(),
   CASHFREE_CLIENT_SECRET: z.string().optional(),
   CASHFREE_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
+  CASHFREE_BANK_TRANSFER_MODE: z
+    .enum(['banktransfer', 'imps', 'neft', 'rtgs'])
+    .default('neft'),
 
   /**
    * Firebase Admin service account — paste the full JSON as a single-line string,

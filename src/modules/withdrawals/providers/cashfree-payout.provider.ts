@@ -115,7 +115,10 @@ export class CashfreePayoutService implements PayoutProvider {
     const body = {
       transfer_id: referenceId,
       transfer_amount: Number(amount.toFixed(2)),
-      transfer_mode: profile.method === PayoutMethod.UPI ? 'upi' : 'banktransfer',
+      transfer_mode:
+        profile.method === PayoutMethod.UPI
+          ? 'upi'
+          : env.CASHFREE_BANK_TRANSFER_MODE,
       beneficiary_details: {
         beneficiary_id: profile.cashfreeBeneficiaryId,
       },
