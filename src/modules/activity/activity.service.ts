@@ -13,6 +13,7 @@ import {
 import { activityRepository } from './activity.repository';
 
 import { formatMaskedDestination } from '../withdrawals/withdrawal.mask';
+import { USER_WITHDRAWAL_REJECTED_MESSAGE } from '../withdrawals/withdrawal.constants';
 
 function resolvePayoutDestination(row: ActivityFeedRow): string {
   return formatMaskedDestination({
@@ -29,10 +30,12 @@ function mapWithdrawalStatus(
   if (
     status === 'pending' ||
     status === 'processing' ||
-    status === 'success' ||
-    status === 'failed'
+    status === 'success'
   ) {
     return status;
+  }
+  if (status === 'failed') {
+    return 'rejected';
   }
   return null;
 }
@@ -50,7 +53,7 @@ function mapFeedStatus(row: ActivityFeedRow): ActivityStatus {
     const status = mapWithdrawalStatus(row.withdrawal_status);
     if (status === 'pending') return 'pending';
     if (status === 'processing') return 'processing';
-    if (status === 'failed') return 'failed';
+    if (status === 'rejected') return 'rejected';
     return 'success';
   }
   return 'success';
@@ -139,7 +142,8 @@ function mapWithdrawal(row: ActivityFeedRow): IActivityWithdrawal | null {
     status,
     method: row.account_type === 'bank' ? 'bank' : 'upi',
     payoutDestination: resolvePayoutDestination(row),
-    failureReason: row.failure_reason ?? undefined,
+    message:
+      status === 'rejected' ? USER_WITHDRAWAL_REJECTED_MESSAGE : undefined,
     processedAt: row.processed_at ?? undefined,
   };
 }

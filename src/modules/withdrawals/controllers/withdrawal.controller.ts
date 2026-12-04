@@ -1,5 +1,5 @@
 import { Response } from 'express';
-import { getQueryNumber } from '../../../shared/utils/params';
+import { getParam, getQueryNumber } from '../../../shared/utils/params';
 import { sendSuccess } from '../../../shared/utils/response';
 import { AuthRequest } from '../../auth/auth.types';
 import { withdrawalService } from '../withdrawal.service';
@@ -54,6 +54,15 @@ export class WithdrawalController {
       limit
     );
     sendSuccess(res, 'Withdrawals fetched successfully', result);
+  }
+
+  async getWithdrawalStatus(req: AuthRequest, res: Response): Promise<void> {
+    const id = getParam(req.params.id);
+    const withdrawal = await withdrawalService.getUserWithdrawalStatus(
+      req.user!.sub,
+      id
+    );
+    sendSuccess(res, 'Withdrawal status fetched successfully', { withdrawal });
   }
 }
 

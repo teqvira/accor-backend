@@ -389,7 +389,7 @@ export class NotificationsService {
     userId: string;
     withdrawalId: string;
     amount: number;
-    reason: string;
+    reason?: string;
   }): Promise<INotification | null> {
     const alreadyExists = await notificationRepository.existsByReference(
       'withdrawal_rejection',
@@ -399,9 +399,12 @@ export class NotificationsService {
       return null;
     }
 
+    const userMessage =
+      'Transaction rejected. Please contact admin or try again after some time.';
+
     return this.createAndPush({
       title: 'Withdrawal rejected',
-      body: `Your withdrawal request for ₹${input.amount.toFixed(2)} was rejected. Reason: ${input.reason}`,
+      body: `Your withdrawal of ₹${input.amount.toFixed(2)} was rejected. Please contact admin or try again after some time.`,
       type: 'wallet_transaction',
       audience: 'user',
       recipientUserIds: [input.userId],
@@ -414,7 +417,7 @@ export class NotificationsService {
         withdrawalId: input.withdrawalId,
         userId: input.userId,
         amount: input.amount,
-        reason: input.reason,
+        message: userMessage,
       },
     });
   }

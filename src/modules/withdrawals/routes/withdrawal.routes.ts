@@ -70,4 +70,12 @@ router.get(
   )
 );
 
+router.get(
+  '/withdrawals/:id/status',
+  ...userOnly,
+  asyncHandler<AuthRequest>((req, res) =>
+    withdrawalController.getWithdrawalStatus(req, res)
+  )
+);
+
 export default router;

@@ -1,10 +1,10 @@
 import crypto from 'crypto';
 import { env } from '../../../config/env';
 import { BadRequestError } from '../../../shared/utils/errors';
-import { PayoutMethod } from '../withdrawal.constants';
+import { PayoutMethod, USER_WITHDRAWAL_REJECTED_MESSAGE } from '../withdrawal.constants';
 import { payoutProfileRepository } from '../repositories/payout-profile.repository';
 import { IPayoutProfile, PayoutResult } from '../withdrawal.types';
-import { PayoutProvider } from './payout-provider.types';
+import { PayoutProvider, PayoutTransferStatusResult } from './payout-provider.types';
 
 function getCashfreeBaseUrl(): string {
   return env.CASHFREE_ENV === 'production'
@@ -115,7 +115,7 @@ export class CashfreePayoutService implements PayoutProvider {
     const body = {
       transfer_id: referenceId,
       transfer_amount: Number(amount.toFixed(2)),
-      transfer_mode: profile.method === PayoutMethod.UPI ? 'upi' : 'bank',
+      transfer_mode: profile.method === PayoutMethod.UPI ? 'upi' : 'banktransfer',
       beneficiary_details: {
         beneficiary_id: profile.cashfreeBeneficiaryId,
       },
@@ -143,8 +143,8 @@ export class CashfreePayoutService implements PayoutProvider {
         `[Cashfree Transfer Failed] status=${response.status}, code=${data.status_code}, error=${errorMsg}`
       );
       throw new BadRequestError(
-        errorMsg,
-        `Cashfree transfer failed: ${JSON.stringify(data)}`
+        USER_WITHDRAWAL_REJECTED_MESSAGE,
+        `Cashfree transfer failed (${errorMsg}): ${JSON.stringify(data)}`
       );
     }
 
@@ -152,21 +152,111 @@ export class CashfreePayoutService implements PayoutProvider {
     const providerPayoutId =
       data.cf_transfer_id || data.transfer_id || referenceId;
 
-    if (status === 'FAILED' || status === 'REJECTED') {
+    if (status === 'FAILED' || status === 'REJECTED' || status === 'REVERSED') {
       const reason =
         data.status_description ?? data.message ?? 'Cashfree transfer was rejected';
       console.error(
         `[Cashfree Transfer Rejected] status=${status}, code=${data.status_code}, reason=${reason}`
       );
       throw new BadRequestError(
-        reason,
-        `Cashfree transfer failed: ${JSON.stringify(data)}`
+        USER_WITHDRAWAL_REJECTED_MESSAGE,
+        `Cashfree transfer rejected (${reason}): ${JSON.stringify(data)}`
       );
     }
 
     return {
       providerPayoutId,
       status: status === 'SUCCESS' ? 'success' : 'processing',
+      rawResponse: data as unknown as Record<string, unknown>,
+    };
+  }
+
+  /**
+   * Fetch live transfer status from Cashfree Payouts V2 (GET /payout/transfers).
+   */
+  async getTransferStatus(params: {
+    transferId?: string;
+    providerPayoutId?: string;
+  }): Promise<PayoutTransferStatusResult> {
+    const query = new URLSearchParams();
+    if (params.transferId) {
+      query.set('transfer_id', params.transferId);
+    } else if (params.providerPayoutId) {
+      query.set('cf_transfer_id', params.providerPayoutId);
+    } else {
+      throw new BadRequestError(
+        'Unable to check payout status',
+        'getTransferStatus: missing transferId and providerPayoutId'
+      );
+    }
+
+    const response = await fetch(
+      `${getCashfreeBaseUrl()}/transfers?${query.toString()}`,
+      {
+        method: 'GET',
+        headers: getCashfreeHeaders(),
+      }
+    );
+
+    if (response.status === 404) {
+      return { status: 'processing' };
+    }
+
+    const data = (await response.json()) as {
+      transfer_id?: string;
+      cf_transfer_id?: string;
+      status?: string;
+      status_code?: string;
+      status_description?: string;
+      transfer_utr?: string;
+      utr?: string;
+      reason?: string;
+      message?: string;
+    };
+
+    if (!response.ok) {
+      throw new BadRequestError(
+        'Failed to fetch Cashfree transfer status',
+        `Cashfree getTransferStatus failed: ${JSON.stringify(data)}`
+      );
+    }
+
+    const cfStatus = (data.status || data.status_code || '').toUpperCase();
+    const providerPayoutId = data.cf_transfer_id || data.transfer_id;
+    const utr = data.transfer_utr ?? data.utr;
+
+    if (cfStatus === 'SUCCESS') {
+      return {
+        status: 'success',
+        providerPayoutId,
+        utr,
+        rawResponse: data as unknown as Record<string, unknown>,
+      };
+    }
+
+    if (
+      cfStatus === 'FAILED' ||
+      cfStatus === 'REJECTED' ||
+      cfStatus === 'REVERSED' ||
+      cfStatus === 'MANUALLY_REJECTED'
+    ) {
+      return {
+        status: 'failed',
+        providerPayoutId,
+        utr,
+        failureReason:
+          data.status_description ??
+          data.reason ??
+          data.message ??
+          `Cashfree payout ${cfStatus.toLowerCase()}`,
+        rawResponse: data as unknown as Record<string, unknown>,
+      };
+    }
+
+    return {
+      status: 'processing',
+      providerPayoutId,
+      utr,
       rawResponse: data as unknown as Record<string, unknown>,
     };
   }

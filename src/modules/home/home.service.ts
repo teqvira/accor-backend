@@ -3,11 +3,13 @@ import { activityService } from '../activity/activity.service';
 import { userRepository } from '../auth/repositories/user.repository';
 import { isRewardPointsEligible } from '../auth/user.types';
 import { campaignsService } from '../campaigns/campaigns.service';
+import { withdrawalService } from '../withdrawals/withdrawal.service';
 import { homeRepository } from './home.repository';
 import { HomeResponse } from './home.types';
 
 export class HomeService {
   async getHome(userId: string, limit = 10): Promise<HomeResponse> {
+    await withdrawalService.syncPendingWithdrawalsForUser(userId);
     const user = await userRepository.findById(userId);
     if (!user) {
       throw new NotFoundError('User not found', `getHome: userId=${userId}`);

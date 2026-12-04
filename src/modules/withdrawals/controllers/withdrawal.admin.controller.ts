@@ -45,6 +45,12 @@ export class WithdrawalAdminController {
       withdrawal,
     });
   }
+
+  async sync(req: AuthRequest, res: Response): Promise<void> {
+    const id = getParam(req.params.id);
+    const withdrawal = await withdrawalService.adminSyncWithdrawal(id);
+    sendSuccess(res, 'Withdrawal status synced successfully', { withdrawal });
+  }
 }
 
 export const withdrawalAdminController = new WithdrawalAdminController();

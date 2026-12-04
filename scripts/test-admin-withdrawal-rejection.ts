@@ -200,8 +200,11 @@ async function main() {
       if (!userNotificationCreated.recipientUserIds?.includes('u-1')) {
         throw new Error(`Expected recipientUserIds to include 'u-1'`);
       }
-      if (!userNotificationCreated.body.includes('Invalid UPI handle. Bank returned account not found.')) {
-        throw new Error(`Notification body missing rejection reason: ${userNotificationCreated.body}`);
+      if (userNotificationCreated.body.includes('Invalid UPI handle. Bank returned account not found.')) {
+        throw new Error(`Notification body must not leak rejection reason: ${userNotificationCreated.body}`);
+      }
+      if (!userNotificationCreated.body.includes('contact admin or try again after some time')) {
+        throw new Error(`Notification body missing user-safe rejection message: ${userNotificationCreated.body}`);
       }
       if (!userNotificationCreated.body.includes('₹1200.00')) {
         throw new Error(`Notification body missing amount: ${userNotificationCreated.body}`);

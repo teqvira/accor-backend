@@ -133,6 +133,11 @@ export interface CreateWithdrawalData {
   provider?: PayoutProviderName;
   providerReferenceId: string;
   payoutDestination: string;
+  accountHolderName?: string;
+  upiId?: string;
+  bankName?: string;
+  accountNumber?: string;
+  ifsc?: string;
 }
 
 export interface UpdatePayoutProfileData {

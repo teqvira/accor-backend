@@ -20,3 +20,6 @@ export enum PayoutProviderName {
 
 export const WITHDRAWAL_COOLDOWN_DAYS = 0;
 
+export const USER_WITHDRAWAL_REJECTED_MESSAGE =
+  'Transaction rejected. Please contact admin or try again after some time.';
+

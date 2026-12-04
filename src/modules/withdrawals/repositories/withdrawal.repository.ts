@@ -122,12 +122,32 @@ export function mapAdminWithdrawalRow(
   };
 }
 
+function snapshotBeneficiaryColumns(
+  wAlias: string,
+  pAlias: string,
+  includeHolderAndBank = false
+): string {
+  const cols = [
+    `COALESCE(${wAlias}.account_type, ${pAlias}.account_type) AS account_type`,
+    `CASE WHEN ${wAlias}.account_type IS NOT NULL THEN ${wAlias}.upi_id ELSE ${pAlias}.upi_id END AS upi_id`,
+    `CASE WHEN ${wAlias}.account_type IS NOT NULL THEN ${wAlias}.account_number ELSE ${pAlias}.account_number END AS account_number`,
+    `CASE WHEN ${wAlias}.account_type IS NOT NULL THEN ${wAlias}.ifsc_code ELSE ${pAlias}.ifsc_code END AS ifsc_code`,
+  ];
+  if (includeHolderAndBank) {
+    cols.push(
+      `CASE WHEN ${wAlias}.account_type IS NOT NULL THEN ${wAlias}.account_holder_name ELSE ${pAlias}.account_holder_name END AS account_holder_name`,
+      `CASE WHEN ${wAlias}.account_type IS NOT NULL THEN ${wAlias}.bank_name ELSE ${pAlias}.bank_name END AS bank_name`
+    );
+  }
+  return cols.join(', ');
+}
+
 const WITHDRAWAL_COLUMNS = `
   w.id, w.user_id, w.payout_profile_id, w.amount, w.status,
   w.transaction_reference, w.remarks, w.provider, w.provider_payout_id,
   w.requested_at, w.processed_at, w.created_at,
   w.reviewed_by, w.utr_number, w.admin_notes,
-  p.account_type, p.upi_id, p.account_number, p.ifsc_code
+  ${snapshotBeneficiaryColumns('w', 'p')}
 `;
 
 const WITHDRAWAL_FROM = `
@@ -142,18 +162,21 @@ export const withdrawalRepository = {
     client?: Queryable
   ): Promise<IWithdrawal> => {
     const db = client ?? pool;
+    const isUpi = data.method === PayoutMethod.UPI;
+    const isBank = data.method === PayoutMethod.BANK;
     const result = await db.query<WithdrawalRow>(
       `WITH inserted AS (
          INSERT INTO withdrawals
-           (user_id, payout_profile_id, amount, status, provider, transaction_reference)
-         VALUES ($1, $2, $3, $4, $5, $6)
+           (user_id, payout_profile_id, amount, status, provider, transaction_reference,
+            account_type, account_holder_name, upi_id, bank_name, account_number, ifsc_code)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING *
        )
        SELECT
          i.id, i.user_id, i.payout_profile_id, i.amount, i.status,
          i.transaction_reference, i.remarks, i.provider, i.provider_payout_id,
          i.requested_at, i.processed_at, i.created_at,
-         p.account_type, p.upi_id, p.account_number, p.ifsc_code
+         ${snapshotBeneficiaryColumns('i', 'p')}
        FROM inserted i
        LEFT JOIN payout_profiles p ON p.id = i.payout_profile_id`,
       [
@@ -163,6 +186,12 @@ export const withdrawalRepository = {
         data.status,
         data.provider ?? null,
         data.providerReferenceId,
+        data.method,
+        data.accountHolderName ?? null,
+        isUpi ? (data.upiId ?? null) : null,
+        isBank ? (data.bankName ?? null) : null,
+        isBank ? (data.accountNumber ?? null) : null,
+        isBank ? (data.ifsc ?? null) : null,
       ]
     );
     return mapWithdrawalRow(result.rows[0]);
@@ -218,6 +247,18 @@ export const withdrawalRepository = {
       [userId, WithdrawalStatus.PENDING, WithdrawalStatus.PROCESSING]
     );
     return result.rows[0] ? mapWithdrawalRow(result.rows[0]) : null;
+  },
+
+  findAllPendingByUserId: async (userId: string): Promise<IWithdrawal[]> => {
+    const result = await pool.query<WithdrawalRow>(
+      `SELECT ${WITHDRAWAL_COLUMNS}
+       ${WITHDRAWAL_FROM}
+       WHERE w.user_id = $1
+         AND w.status IN ($2, $3)
+       ORDER BY w.created_at DESC`,
+      [userId, WithdrawalStatus.PENDING, WithdrawalStatus.PROCESSING]
+    );
+    return result.rows.map(mapWithdrawalRow);
   },
 
   findLatestByUserId: async (
@@ -384,7 +425,7 @@ export const withdrawalRepository = {
       w.transaction_reference, w.remarks, w.provider, w.provider_payout_id,
       w.requested_at, w.processed_at, w.created_at,
       w.reviewed_by, w.utr_number, w.admin_notes,
-      p.account_type, p.account_holder_name, p.upi_id, p.account_number, p.ifsc_code, p.bank_name,
+      ${snapshotBeneficiaryColumns('w', 'p', true)},
       u.name AS user_name, u.mobile_number AS user_mobile, u.role AS user_role, u.wallet_balance AS user_wallet_balance
     `;
 
@@ -427,7 +468,7 @@ export const withdrawalRepository = {
       w.transaction_reference, w.remarks, w.provider, w.provider_payout_id,
       w.requested_at, w.processed_at, w.created_at,
       w.reviewed_by, w.utr_number, w.admin_notes,
-      p.account_type, p.account_holder_name, p.upi_id, p.account_number, p.ifsc_code, p.bank_name,
+      ${snapshotBeneficiaryColumns('w', 'p', true)},
       u.name AS user_name, u.mobile_number AS user_mobile, u.role AS user_role, u.wallet_balance AS user_wallet_balance
     `;
 

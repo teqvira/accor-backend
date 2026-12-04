@@ -12,7 +12,8 @@ export type ActivityStatus =
   | 'success'
   | 'pending'
   | 'processing'
-  | 'failed';
+  | 'failed'
+  | 'rejected';
 
 export type ActivityDirection = 'credit' | 'debit';
 
@@ -42,9 +43,10 @@ export interface IActivityBatch {
 
 export interface IActivityWithdrawal {
   id: string;
-  status: 'pending' | 'processing' | 'success' | 'failed';
+  status: 'pending' | 'processing' | 'success' | 'rejected';
   method: 'upi' | 'bank';
   payoutDestination: string;
+  message?: string;
   failureReason?: string;
   processedAt?: Date;
 }

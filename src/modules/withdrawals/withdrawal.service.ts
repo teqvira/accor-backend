@@ -15,6 +15,8 @@ import { assertPartnerApproved } from '../partners/partners.service';
 import { walletService } from '../wallet/wallet.service';
 import {
   PayoutMethod,
+  PayoutProviderName,
+  USER_WITHDRAWAL_REJECTED_MESSAGE,
   WithdrawalStatus,
   WITHDRAWAL_COOLDOWN_DAYS,
 } from './withdrawal.constants';
@@ -66,20 +68,80 @@ export function sanitizeProfile(profile: IPayoutProfile) {
 }
 
 export function sanitizeWithdrawal(withdrawal: IWithdrawal) {
+  const isRejected = withdrawal.status === WithdrawalStatus.FAILED;
   return {
     id: withdrawal._id,
     amount: withdrawal.amount,
     method: withdrawal.method,
-    status: withdrawal.status,
+    status: isRejected ? 'rejected' : withdrawal.status,
     provider: withdrawal.provider,
     payoutDestination: withdrawal.payoutDestination,
-    failureReason: withdrawal.failureReason,
+    message: isRejected ? USER_WITHDRAWAL_REJECTED_MESSAGE : undefined,
     requestedAt: withdrawal.requestedAt,
     processedAt: withdrawal.processedAt,
     createdAt: withdrawal.createdAt,
     utrNumber: withdrawal.utrNumber,
-    remarks: withdrawal.failureReason,
   };
+}
+
+function pickFirstString(
+  ...values: Array<unknown>
+): string | undefined {
+  for (const val of values) {
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return undefined;
+}
+
+function verifyCashfreeWebhookSignature(params: {
+  signature?: string;
+  timestamp?: string;
+  rawBody?: string;
+}): void {
+  const hasHeaders = Boolean(params.signature || params.timestamp);
+  const requireSignature =
+    hasHeaders ||
+    (env.NODE_ENV === 'production' &&
+      env.PAYOUT_PROVIDER === PayoutProviderName.CASHFREE &&
+      Boolean(env.CASHFREE_CLIENT_SECRET));
+
+  if (!requireSignature) {
+    return;
+  }
+
+  if (!env.CASHFREE_CLIENT_SECRET) {
+    throw new BadRequestError(
+      'Cashfree webhook verification failed',
+      'CASHFREE_CLIENT_SECRET is not configured'
+    );
+  }
+
+  if (!params.signature || !params.timestamp || params.rawBody === undefined) {
+    throw new BadRequestError(
+      'Invalid webhook signature',
+      'Missing x-webhook-signature or x-webhook-timestamp header'
+    );
+  }
+
+  const expected = crypto
+    .createHmac('sha256', env.CASHFREE_CLIENT_SECRET.trim())
+    .update(`${params.timestamp}${params.rawBody}`)
+    .digest('base64');
+
+  const sigBuf = Buffer.from(params.signature);
+  const expBuf = Buffer.from(expected);
+
+  if (
+    sigBuf.length !== expBuf.length ||
+    !crypto.timingSafeEqual(sigBuf, expBuf)
+  ) {
+    throw new BadRequestError(
+      'Invalid webhook signature',
+      'Cashfree webhook signature mismatch'
+    );
+  }
 }
 
 function getPayoutDestination(profile: IPayoutProfile): string {
@@ -141,6 +203,7 @@ export class WithdrawalService {
   }
 
   async listWithdrawals(userId: string, page = 1, limit = 20) {
+    await this.syncPendingWithdrawalsForUser(userId);
     const { items, total } = await withdrawalRepository.findByUserId(
       userId,
       page,
@@ -154,6 +217,102 @@ export class WithdrawalService {
       limit,
       totalPages: Math.ceil(total / limit),
     };
+  }
+
+  async getUserWithdrawalStatus(userId: string, withdrawalId: string) {
+    const withdrawal = await withdrawalRepository.findById(withdrawalId);
+    if (!withdrawal || withdrawal.userId !== userId) {
+      throw new NotFoundError(
+        'Withdrawal not found',
+        `getUserWithdrawalStatus: withdrawalId=${withdrawalId}, userId=${userId}`
+      );
+    }
+
+    const synced = await this.syncWithdrawalStatus(withdrawal, {
+      throwOnError: false,
+    });
+    return sanitizeWithdrawal(synced);
+  }
+
+  async syncPendingWithdrawalsForUser(userId: string): Promise<void> {
+    const pendingList =
+      await withdrawalRepository.findAllPendingByUserId(userId);
+    if (pendingList.length === 0) {
+      return;
+    }
+
+    for (const item of pendingList) {
+      await this.syncWithdrawalStatus(item, { throwOnError: false });
+    }
+  }
+
+  async syncWithdrawalStatus(
+    withdrawal: IWithdrawal,
+    options?: { throwOnError?: boolean }
+  ): Promise<IWithdrawal> {
+    if (
+      withdrawal.status !== WithdrawalStatus.PENDING &&
+      withdrawal.status !== WithdrawalStatus.PROCESSING
+    ) {
+      return withdrawal;
+    }
+
+    const providerName = withdrawal.provider ?? getActivePayoutProvider();
+    if (providerName !== PayoutProviderName.CASHFREE) {
+      return withdrawal;
+    }
+
+    const payoutProvider = getPayoutProvider(providerName);
+    if (!payoutProvider.getTransferStatus) {
+      return withdrawal;
+    }
+
+    try {
+      const liveStatus = await payoutProvider.getTransferStatus({
+        transferId: withdrawal.providerReferenceId,
+        providerPayoutId: withdrawal.providerPayoutId,
+      });
+
+      if (liveStatus.status === 'success') {
+        const updated = await withdrawalRepository.updateStatus(
+          withdrawal._id,
+          WithdrawalStatus.SUCCESS,
+          undefined,
+          liveStatus.utr
+        );
+        return updated ?? withdrawal;
+      }
+
+      if (liveStatus.status === 'failed') {
+        await this.refundFailedWithdrawal(
+          withdrawal,
+          liveStatus.failureReason ?? 'Cashfree payout rejected'
+        );
+        return (await withdrawalRepository.findById(withdrawal._id)) ?? withdrawal;
+      }
+
+      if (liveStatus.providerPayoutId && !withdrawal.providerPayoutId) {
+        const updated = await withdrawalRepository.updateProviderDetails(
+          withdrawal._id,
+          {
+            providerPayoutId: liveStatus.providerPayoutId,
+            status: WithdrawalStatus.PROCESSING,
+          }
+        );
+        return updated ?? withdrawal;
+      }
+
+      return withdrawal;
+    } catch (error) {
+      console.error(
+        `[Withdrawal Sync Failed] withdrawalId=${withdrawal._id}:`,
+        error instanceof Error ? error.message : error
+      );
+      if (options?.throwOnError) {
+        throw error;
+      }
+      return withdrawal;
+    }
   }
 
   assertWithdrawalCooldown(
@@ -434,6 +593,11 @@ export class WithdrawalService {
           provider: profile.provider,
           providerReferenceId: referenceId,
           payoutDestination: getPayoutDestination(profile),
+          accountHolderName: profile.accountHolderName,
+          upiId: profile.upiId,
+          bankName: profile.bankName,
+          accountNumber: profile.accountNumber,
+          ifsc: profile.ifsc,
         },
         client
       );
@@ -544,6 +708,12 @@ export class WithdrawalService {
         remarks: `Withdrawal refund`,
         userName: user?.name,
       });
+
+      await notificationsService.notifyWithdrawalRejected({
+        userId: refunded.userId,
+        withdrawalId: withdrawal._id,
+        amount: refunded.amount,
+      });
     }
   }
 
@@ -602,44 +772,65 @@ export class WithdrawalService {
     }
   }
 
-  async handleCashfreeWebhook(payload: Record<string, unknown>) {
+  async handleCashfreeWebhook(
+    payload: Record<string, unknown>,
+    meta?: { signature?: string; timestamp?: string; rawBody?: string }
+  ) {
+    if (meta) {
+      verifyCashfreeWebhookSignature(meta);
+    }
+
     const data =
       payload.data && typeof payload.data === 'object'
         ? (payload.data as Record<string, unknown>)
         : payload;
 
-    const transferId =
-      (typeof data.transferId === 'string'
-        ? data.transferId
-        : typeof data.transfer_id === 'string'
-        ? data.transfer_id
-        : typeof payload.transferId === 'string'
-        ? payload.transferId
-        : typeof payload.transfer_id === 'string'
-        ? payload.transfer_id
-        : undefined);
+    const transferId = pickFirstString(
+      data.transfer_id,
+      data.transferId,
+      payload.transfer_id,
+      payload.transferId
+    );
+    const cfTransferId = pickFirstString(
+      data.cf_transfer_id,
+      data.referenceId,
+      payload.cf_transfer_id,
+      payload.referenceId
+    );
 
-    const event = typeof payload.event === 'string' ? payload.event.toUpperCase() : '';
+    const event = (
+      pickFirstString(payload.type, payload.event) ?? ''
+    ).toUpperCase();
     const status = (
-      typeof data.status === 'string'
-        ? data.status
-        : typeof payload.status === 'string'
-        ? payload.status
-        : ''
+      pickFirstString(data.status, payload.status) ?? ''
     ).toUpperCase();
 
-    if (!transferId) return;
+    if (!transferId && !cfTransferId) return;
 
-    const withdrawal =
-      await withdrawalRepository.findByProviderReferenceOrPayoutId(transferId);
+    let withdrawal = transferId
+      ? await withdrawalRepository.findByProviderReferenceOrPayoutId(transferId)
+      : null;
+    if (!withdrawal && cfTransferId) {
+      withdrawal =
+        await withdrawalRepository.findByProviderReferenceOrPayoutId(
+          cfTransferId
+        );
+    }
     if (!withdrawal) return;
 
-    const utr =
-      typeof data.utr === 'string'
-        ? data.utr
-        : typeof payload.utr === 'string'
-        ? payload.utr
-        : undefined;
+    if (
+      withdrawal.status === WithdrawalStatus.SUCCESS ||
+      withdrawal.status === WithdrawalStatus.FAILED
+    ) {
+      return;
+    }
+
+    const utr = pickFirstString(
+      data.transfer_utr,
+      data.utr,
+      payload.transfer_utr,
+      payload.utr
+    );
 
     if (status === 'SUCCESS' || event === 'TRANSFER_SUCCESS') {
       await withdrawalRepository.updateStatus(
@@ -653,22 +844,51 @@ export class WithdrawalService {
 
     if (
       status === 'FAILED' ||
+      status === 'REJECTED' ||
       status === 'REVERSED' ||
+      status === 'MANUALLY_REJECTED' ||
       event === 'TRANSFER_FAILED' ||
+      event === 'TRANSFER_REJECTED' ||
       event === 'TRANSFER_REVERSED'
     ) {
       const reason =
-        (typeof data.reason === 'string'
-          ? data.reason
-          : typeof payload.reason === 'string'
-          ? payload.reason
-          : typeof data.message === 'string'
-          ? data.message
-          : typeof payload.message === 'string'
-          ? payload.message
-          : undefined) ?? 'Cashfree payout failed';
+        pickFirstString(
+          data.status_description,
+          data.reason,
+          data.message,
+          payload.status_description,
+          payload.reason,
+          payload.message
+        ) ?? 'Cashfree payout rejected';
       await this.refundFailedWithdrawal(withdrawal, reason);
+      return;
     }
+
+    if (
+      (event === 'TRANSFER_ACKNOWLEDGED' ||
+        status === 'RECEIVED' ||
+        status === 'PENDING') &&
+      cfTransferId &&
+      !withdrawal.providerPayoutId
+    ) {
+      await withdrawalRepository.updateProviderDetails(withdrawal._id, {
+        providerPayoutId: cfTransferId,
+        status: WithdrawalStatus.PROCESSING,
+      });
+    }
+  }
+
+  async adminSyncWithdrawal(id: string) {
+    const withdrawal = await withdrawalRepository.findById(id);
+    if (!withdrawal) {
+      throw new NotFoundError(
+        'Withdrawal not found',
+        `adminSyncWithdrawal: withdrawalId=${id}`
+      );
+    }
+
+    await this.syncWithdrawalStatus(withdrawal, { throwOnError: true });
+    return this.adminGetById(id);
   }
 
   async adminListWithdrawals(filters: AdminWithdrawalFilters) {

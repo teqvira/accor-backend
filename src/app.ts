@@ -41,7 +41,14 @@ app.use((_req, res, next) => {
   res.setHeader('Pragma', 'no-cache');
   next();
 });
-app.use(express.json());
+app.use(
+  express.json({
+    verify: (req, _res, buf) => {
+      (req as express.Request & { rawBody?: string }).rawBody =
+        buf.toString('utf8');
+    },
+  })
+);
 app.use(cookieParser());
 app.use(captureDeviceContext);
 

@@ -55,4 +55,12 @@ router.post(
   )
 );
 
+router.post(
+  '/:id/sync',
+  ...adminOnly,
+  asyncHandler<AuthRequest>((req, res) =>
+    withdrawalAdminController.sync(req, res)
+  )
+);
+
 export default router;

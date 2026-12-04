@@ -13,8 +13,15 @@ export class WebhookController {
   }
 
   async cashfreePayout(req: Request, res: Response): Promise<void> {
+    const signature = req.header('x-webhook-signature') ?? '';
+    const timestamp = req.header('x-webhook-timestamp') ?? '';
+    const rawBody =
+      (req as Request & { rawBody?: string }).rawBody ??
+      JSON.stringify(req.body ?? {});
+
     await withdrawalService.handleCashfreeWebhook(
-      req.body as Record<string, unknown>
+      req.body as Record<string, unknown>,
+      { signature, timestamp, rawBody }
     );
     sendSuccess(res, 'Webhook processed');
   }

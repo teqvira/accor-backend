@@ -797,7 +797,7 @@
           }
         },
         {
-          "name": "Get Wallet & Payout KPIs (Live Bulkpe Balance)",
+          "name": "Get Wallet & Payout KPIs (Live Cashfree Balance & Coupon Liabilities)",
           "request": {
             "method": "GET",
             "header": [
@@ -816,7 +816,81 @@
                 "wallet",
                 "kpis"
               ]
-            }
+            },
+            "description": "Returns live Cashfree/Razorpay payout account balance, total user wallet balance, total withdrawn, total scans count, unredeemed coupon liabilities, and available budget for coupon generation."
+          }
+        },
+        {
+          "name": "Admin List Wallet Scans",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/wallet/scans?page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "wallet",
+                "scans"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "startDate",
+                  "value": "2026-01-01",
+                  "disabled": true
+                },
+                {
+                  "key": "endDate",
+                  "value": "2026-12-31",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List QR scans and wallet credits with pagination and optional search/date filters."
+          }
+        },
+        {
+          "name": "Admin Get Wallet Top-up Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/wallet/topup-details",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "wallet",
+                "topup-details"
+              ]
+            },
+            "description": "Returns virtual banking and NEFT/RTGS/IMPS transfer instructions for topping up the payout wallet."
           }
         }
       ]
@@ -1036,6 +1110,31 @@
       "name": "07. QR Codes & Batches (Admin)",
       "item": [
         {
+          "name": "Get Coupon Budget Limit & Wallet Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/qr/batches/budget-limit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "qr",
+                "batches",
+                "budget-limit"
+              ]
+            },
+            "description": "Returns live Cashfree wallet balance, active unredeemed coupon liability, user wallet balances, total committed liability, and the available budget limit for generating new coupons. Used to check allowed coupon generation budget before creating batches."
+          }
+        },
+        {
           "name": "List QR Batches",
           "request": {
             "method": "GET",
@@ -1063,13 +1162,85 @@
                 {
                   "key": "limit",
                   "value": "20"
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "active",
+                  "disabled": true
                 }
               ]
-            }
+            },
+            "description": "List coupon batches with pagination, product details, redeemed count, and pending counts."
           }
         },
         {
-          "name": "Create QR Batch",
+          "name": "Get QR Batches Options (Dropdown)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/qr/batches-option",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "qr",
+                "batches-option"
+              ],
+              "query": [
+                {
+                  "key": "productId",
+                  "value": "{{productId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Lightweight endpoint returning active batches for selection dropdowns in admin panels."
+          }
+        },
+        {
+          "name": "Get QR Batch By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/qr/batches/{{batchId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "qr",
+                "batches",
+                "{{batchId}}"
+              ]
+            },
+            "description": "Get detailed information for a single batch including QR redemption stats."
+          }
+        },
+        {
+          "name": "Create QR Batch (Budget Restricted)",
           "request": {
             "method": "POST",
             "header": [
@@ -1084,7 +1255,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"count\": 100,\n  \"pointsPerCode\": 20\n}"
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"couponName\": \"WINTER100\",\n  \"totalQrs\": 100,\n  \"couponValue\": 100,\n  \"rewardPoints\": 50,\n  \"color\": \"performance_green\",\n  \"shape\": \"cap\",\n  \"status\": \"active\",\n  \"startDate\": \"2026-11-01\",\n  \"endDate\": \"2027-11-01\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/qr/batches",
@@ -1096,7 +1267,41 @@
                 "qr",
                 "batches"
               ]
-            }
+            },
+            "description": "Creates a new coupon batch. Total batch cost (totalQrs * couponValue) is automatically restricted against available Cashfree wallet balance. Returns 400 Bad Request if the required budget exceeds available balance."
+          }
+        },
+        {
+          "name": "Update QR Batch (Budget Restricted on Delta)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"couponName\": \"WINTER100-EXTENDED\",\n  \"totalQrs\": 120,\n  \"couponValue\": 100,\n  \"rewardPoints\": 50,\n  \"color\": \"performance_green\",\n  \"shape\": \"cap\",\n  \"status\": \"active\",\n  \"endDate\": \"2027-12-31\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/qr/batches/{{batchId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "qr",
+                "batches",
+                "{{batchId}}"
+              ]
+            },
+            "description": "Updates an existing coupon batch. If totalQrs or couponValue is increased, the additional cost (delta) is validated against available Cashfree wallet budget."
           }
         },
         {
@@ -1121,7 +1326,114 @@
                 "{{batchId}}",
                 "generate"
               ]
-            }
+            },
+            "description": "Generates the actual unique QR codes and redemption hashes for the batch."
+          }
+        },
+        {
+          "name": "Get QR Batch Statistics",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/qr/batches/{{batchId}}/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "qr",
+                "batches",
+                "{{batchId}}",
+                "stats"
+              ]
+            },
+            "description": "Returns summary counts: total, redeemed, unredeemed, and redemption rate percentage."
+          }
+        },
+        {
+          "name": "Export Batch QR Codes (PDF)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/qr/batches/{{batchId}}/export?format=pdf&limit=1000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "qr",
+                "batches",
+                "{{batchId}}",
+                "export"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "pdf"
+                },
+                {
+                  "key": "limit",
+                  "value": "1000"
+                }
+              ]
+            },
+            "description": "Exports printable PDF with styled QR code labels containing batch details and brand design."
+          }
+        },
+        {
+          "name": "List QR Codes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/qr/codes?page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "qr",
+                "codes"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "batchId",
+                  "value": "{{batchId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "redeemed",
+                  "value": "false",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "List generated QR codes with redemption status and redeemer info."
           }
         }
       ]
