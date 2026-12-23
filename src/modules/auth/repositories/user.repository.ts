@@ -440,9 +440,14 @@ export const userRepository = {
     limit = 20,
     filters: {
       userType?: UserType;
+      garageRole?: 'owner' | 'worker';
       approvalStatus?: ApprovalStatus;
       status?: 'blocked' | 'unblocked';
       isBlocked?: boolean;
+      city?: string;
+      pincode?: string;
+      startDate?: Date | null;
+      endDate?: Date | null;
       search?: string;
     } = {}
   ): Promise<{ items: PartnerListItem[]; total: number }> => {
@@ -454,6 +459,10 @@ export const userRepository = {
       conditions.push(`u.user_type = $${i++}`);
       values.push(filters.userType);
     }
+    if (filters.garageRole) {
+      conditions.push(`u.garage_role = $${i++}`);
+      values.push(filters.garageRole);
+    }
     if (filters.approvalStatus) {
       conditions.push(`u.approval_status = $${i++}`);
       values.push(filters.approvalStatus);
@@ -463,9 +472,25 @@ export const userRepository = {
     } else if (filters.status === 'unblocked' || filters.isBlocked === false) {
       conditions.push(`u.is_blocked = false`);
     }
+    if (filters.city?.trim()) {
+      conditions.push(`LOWER(TRIM(u.city)) = LOWER(TRIM($${i++}))`);
+      values.push(filters.city.trim());
+    }
+    if (filters.pincode?.trim()) {
+      conditions.push(`u.pincode = $${i++}`);
+      values.push(filters.pincode.trim());
+    }
+    if (filters.startDate) {
+      conditions.push(`u.created_at >= $${i++}::timestamp`);
+      values.push(filters.startDate.toISOString());
+    }
+    if (filters.endDate) {
+      conditions.push(`u.created_at <= $${i++}::timestamp`);
+      values.push(filters.endDate.toISOString());
+    }
     if (filters.search) {
       conditions.push(
-        `(u.name ILIKE $${i} OR u.email ILIKE $${i} OR u.mobile_number ILIKE $${i} OR u.city ILIKE $${i})`
+        `(u.name ILIKE $${i} OR u.email ILIKE $${i} OR u.mobile_number ILIKE $${i} OR u.city ILIKE $${i} OR u.pincode ILIKE $${i})`
       );
       values.push(`%${filters.search}%`);
       i++;
@@ -525,11 +550,11 @@ export const userRepository = {
       blocked: string;
     }>(`
       SELECT
-        COUNT(*) FILTER (WHERE role = 'user')::text AS total,
-        COUNT(*) FILTER (WHERE role = 'user' AND user_type = 'dealer')::text AS dealers,
-        COUNT(*) FILTER (WHERE role = 'user' AND user_type = 'mechanic')::text AS mechanics,
-        COUNT(*) FILTER (WHERE role = 'user' AND approval_status = 'pending')::text AS pending,
-        COUNT(*) FILTER (WHERE role = 'user' AND is_blocked = true)::text AS blocked
+        COUNT(*) FILTER (WHERE role = 'user' AND deleted_at IS NULL)::text AS total,
+        COUNT(*) FILTER (WHERE role = 'user' AND deleted_at IS NULL AND user_type = 'dealer')::text AS dealers,
+        COUNT(*) FILTER (WHERE role = 'user' AND deleted_at IS NULL AND user_type = 'mechanic')::text AS mechanics,
+        COUNT(*) FILTER (WHERE role = 'user' AND deleted_at IS NULL AND approval_status = 'pending' AND is_blocked = false)::text AS pending,
+        COUNT(*) FILTER (WHERE role = 'user' AND deleted_at IS NULL AND is_blocked = true)::text AS blocked
       FROM users
     `);
     const row = result.rows[0];

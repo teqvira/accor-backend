@@ -6,7 +6,11 @@ import {
 } from '../../shared/utils/params';
 import { sendSuccess } from '../../shared/utils/response';
 import { AuthRequest } from '../auth/auth.types';
-import { ApprovalStatus, UserType } from '../auth/user.types';
+import { ApprovalStatus, GarageRole, UserType } from '../auth/user.types';
+import {
+  ReportDateRangePreset,
+  resolveReportDateRange,
+} from '../reports/reports.date-range';
 import { partnersService } from './partners.service';
 
 export class PartnersAdminController {
@@ -17,12 +21,29 @@ export class PartnersAdminController {
 
   async list(req: AuthRequest, res: Response): Promise<void> {
     const isBlockedQuery = getOptionalQueryParam(req.query.isBlocked);
+    const rangeParam = getOptionalQueryParam(req.query.range) as
+      | ReportDateRangePreset
+      | undefined;
+    const startParam = getOptionalQueryParam(req.query.startDate);
+    const endParam = getOptionalQueryParam(req.query.endDate);
+    const dateRange =
+      rangeParam || startParam || endParam
+        ? resolveReportDateRange(
+            rangeParam ?? 'custom',
+            startParam,
+            endParam
+          )
+        : null;
+
     const result = await partnersService.list(
       getQueryNumber(req.query.page, 1),
       getQueryNumber(req.query.limit, 20),
       {
         userType: getOptionalQueryParam(req.query.userType) as
           | UserType
+          | undefined,
+        garageRole: getOptionalQueryParam(req.query.garageRole) as
+          | GarageRole
           | undefined,
         approvalStatus: getOptionalQueryParam(req.query.approvalStatus) as
           | ApprovalStatus
@@ -33,6 +54,10 @@ export class PartnersAdminController {
           | undefined,
         isBlocked:
           isBlockedQuery !== undefined ? isBlockedQuery === 'true' : undefined,
+        city: getOptionalQueryParam(req.query.city),
+        pincode: getOptionalQueryParam(req.query.pincode),
+        startDate: dateRange?.startDate ?? null,
+        endDate: dateRange?.endDate ?? null,
         search: getOptionalQueryParam(req.query.search),
       }
     );

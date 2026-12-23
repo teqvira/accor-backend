@@ -9,6 +9,7 @@ export const listPartnersQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   userType: z.enum(['mechanic', 'dealer']).optional(),
+  garageRole: z.enum(['owner', 'worker']).optional(),
   approvalStatus: z.enum(['pending', 'approved', 'rejected']).optional(),
   status: z.enum(['blocked', 'unblocked']).optional(),
   isBlocked: z
@@ -19,6 +20,33 @@ export const listPartnersQuerySchema = z.object({
       }
       return val;
     }, z.boolean())
+    .optional(),
+  city: z.string().trim().min(1).max(100).optional(),
+  pincode: z
+    .string()
+    .trim()
+    .regex(/^[1-9][0-9]{5}$/, 'Pincode must be a valid 6-digit Indian pincode')
+    .optional(),
+  range: z
+    .enum([
+      'all',
+      'this_week',
+      'this_month',
+      'last_month',
+      '6_months',
+      'this_year',
+      'custom',
+    ])
+    .optional(),
+  startDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
+    .optional(),
+  endDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
     .optional(),
   search: z.string().trim().min(1).max(200).optional(),
 });

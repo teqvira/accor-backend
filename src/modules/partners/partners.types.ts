@@ -3,9 +3,14 @@ import { PartnerListItem } from '../auth/repositories/user.repository';
 
 export interface PartnerListFilters {
   userType?: UserType;
+  garageRole?: GarageRole;
   approvalStatus?: ApprovalStatus;
   status?: 'blocked' | 'unblocked';
   isBlocked?: boolean;
+  city?: string;
+  pincode?: string;
+  startDate?: Date | null;
+  endDate?: Date | null;
   search?: string;
 }
 

@@ -13,6 +13,7 @@ import { campaignsRoutes } from '../modules/campaigns/index';
 import { partnersAdminRoutes } from '../modules/partners/index';
 import { notificationsAdminRoutes } from '../modules/notifications/index';
 import { withdrawalsAdminRoutes } from '../modules/withdrawals/index';
+import { reportsAdminRoutes } from '../modules/reports/index';
 
 export function registerAdminRoutes(app: Express): void {
   app.use('/api/auth', authAdminRoutes);
@@ -30,6 +31,7 @@ export function registerAdminRoutes(app: Express): void {
   app.use('/api/transactions', transactionsRoutes);
   app.use('/api/campaigns', campaignsRoutes);
   app.use('/api/notifications', notificationsAdminRoutes);
+  app.use('/api/reports', reportsAdminRoutes);
 }
 
 
