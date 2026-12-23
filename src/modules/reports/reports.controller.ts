@@ -12,6 +12,8 @@ import {
   ProductReportFilters,
 } from './products-report.types';
 import { productsReportService } from './products-report.service';
+import { QrReportFilters } from './qr-report.types';
+import { qrReportService } from './qr-report.service';
 import { sendExcelWorkbook } from './reports.excel';
 
 export class ReportsController {
@@ -50,6 +52,12 @@ export class ReportsController {
     const { workbook, filename } =
       await productsReportService.generateExportWorkbook(query);
     await sendExcelWorkbook(res, workbook, filename);
+  }
+
+  async getQrKpis(req: AuthRequest, res: Response): Promise<void> {
+    const filters = req.query as unknown as QrReportFilters;
+    const result = await qrReportService.getKpis(filters);
+    sendSuccess(res, 'QR report KPIs fetched successfully', result);
   }
 }
 

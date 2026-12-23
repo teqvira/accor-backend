@@ -12,6 +12,7 @@ import {
   productsReportExportQuerySchema,
   productsReportFiltersQuerySchema,
 } from './products-report.validator';
+import { qrReportFiltersQuerySchema } from './qr-report.validator';
 import { reportsController } from './reports.controller';
 
 const router = Router();
@@ -68,6 +69,16 @@ router.get(
   validate(productsReportExportQuerySchema, 'query'),
   asyncHandler<AuthRequest>((req, res) =>
     reportsController.exportProductReport(req, res)
+  )
+);
+
+// ── QR / Coupon Reports (KPIs only — no Excel export) ────────────────────────
+router.get(
+  '/qr/kpis',
+  ...adminOnly,
+  validate(qrReportFiltersQuerySchema, 'query'),
+  asyncHandler<AuthRequest>((req, res) =>
+    reportsController.getQrKpis(req, res)
   )
 );
 
