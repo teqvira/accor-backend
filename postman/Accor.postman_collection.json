@@ -797,7 +797,7 @@
           }
         },
         {
-          "name": "Get Wallet & Payout KPIs (Live Cashfree Balance & Coupon Liabilities)",
+          "name": "Get Wallet & Payout KPIs (Live Cashfree Balance)",
           "request": {
             "method": "GET",
             "header": [
@@ -817,7 +817,7 @@
                 "kpis"
               ]
             },
-            "description": "Returns live Cashfree/Razorpay payout account balance, total user wallet balance, total withdrawn, total scans count, unredeemed coupon liabilities, and available budget for coupon generation."
+            "description": "Returns live Cashfree/Razorpay payout account balance, total user wallet balance, total withdrawn, and total scans count."
           }
         },
         {
@@ -1110,31 +1110,6 @@
       "name": "07. QR Codes & Batches (Admin)",
       "item": [
         {
-          "name": "Get Coupon Budget Limit & Wallet Status",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/qr/batches/budget-limit",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "qr",
-                "batches",
-                "budget-limit"
-              ]
-            },
-            "description": "Returns live Cashfree wallet balance, active unredeemed coupon liability, user wallet balances, total committed liability, and the available budget limit for generating new coupons. Used to check allowed coupon generation budget before creating batches."
-          }
-        },
-        {
           "name": "List QR Batches",
           "request": {
             "method": "GET",
@@ -1240,7 +1215,7 @@
           }
         },
         {
-          "name": "Create QR Batch (Budget Restricted)",
+          "name": "Create QR Batch",
           "request": {
             "method": "POST",
             "header": [
@@ -1268,11 +1243,11 @@
                 "batches"
               ]
             },
-            "description": "Creates a new coupon batch. Total batch cost (totalQrs * couponValue) is automatically restricted against available Cashfree wallet balance. Returns 400 Bad Request if the required budget exceeds available balance."
+            "description": "Creates a new coupon batch."
           }
         },
         {
-          "name": "Update QR Batch (Budget Restricted on Delta)",
+          "name": "Update QR Batch",
           "request": {
             "method": "PATCH",
             "header": [
@@ -1301,7 +1276,7 @@
                 "{{batchId}}"
               ]
             },
-            "description": "Updates an existing coupon batch. If totalQrs or couponValue is increased, the additional cost (delta) is validated against available Cashfree wallet budget."
+            "description": "Updates an existing coupon batch."
           }
         },
         {
