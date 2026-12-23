@@ -28,7 +28,11 @@ app.use(
       'X-Device-Id',
       'X-Device-Name',
       'X-App-Version',
+      'app-environment',
     ],
+    // Cache preflight OPTIONS responses (24h; browsers cap accordingly)
+    // to avoid doubling request volume to Render/Cloudflare.
+    maxAge: 86400,
   })
 );
 app.use(

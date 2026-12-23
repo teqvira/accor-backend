@@ -3,6 +3,7 @@ import rateLimit from 'express-rate-limit';
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 50,
+  skip: (req) => req.method === 'OPTIONS',
   message: {
     success: false,
     message: 'Too many requests. Please try again later',
@@ -14,6 +15,7 @@ export const authLimiter = rateLimit({
 export const redemptionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 30,
+  skip: (req) => req.method === 'OPTIONS',
   message: {
     success: false,
     message: 'Too many redemption attempts. Please try again later',
@@ -49,6 +51,7 @@ export const rewardRedeemLimiter = rateLimit({
 export const uploadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
+  skip: (req) => req.method === 'OPTIONS',
   message: {
     success: false,
     message: 'Too many upload requests. Please try again later',
