@@ -13,6 +13,10 @@ import {
   productsReportFiltersQuerySchema,
 } from './products-report.validator';
 import { qrReportFiltersQuerySchema } from './qr-report.validator';
+import {
+  walletReportExportQuerySchema,
+  walletReportFiltersQuerySchema,
+} from './wallet-report.validator';
 import { reportsController } from './reports.controller';
 
 const router = Router();
@@ -79,6 +83,25 @@ router.get(
   validate(qrReportFiltersQuerySchema, 'query'),
   asyncHandler<AuthRequest>((req, res) =>
     reportsController.getQrKpis(req, res)
+  )
+);
+
+// ── Wallet & Withdrawal Reports ──────────────────────────────────────────────
+router.get(
+  '/wallet/kpis',
+  ...adminOnly,
+  validate(walletReportFiltersQuerySchema, 'query'),
+  asyncHandler<AuthRequest>((req, res) =>
+    reportsController.getWalletKpis(req, res)
+  )
+);
+
+router.get(
+  '/wallet/export',
+  ...adminOnly,
+  validate(walletReportExportQuerySchema, 'query'),
+  asyncHandler<AuthRequest>((req, res) =>
+    reportsController.exportWalletReport(req, res)
   )
 );
 

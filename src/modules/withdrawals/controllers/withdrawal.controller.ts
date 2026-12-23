@@ -56,6 +56,11 @@ export class WithdrawalController {
     sendSuccess(res, 'Withdrawals fetched successfully', result);
   }
 
+  async getWithdrawalConfig(_req: AuthRequest, res: Response): Promise<void> {
+    const config = await withdrawalService.getWithdrawalConfig();
+    sendSuccess(res, 'Withdrawal configuration fetched successfully', config);
+  }
+
   async getWithdrawalStatus(req: AuthRequest, res: Response): Promise<void> {
     const id = getParam(req.params.id);
     const withdrawal = await withdrawalService.getUserWithdrawalStatus(

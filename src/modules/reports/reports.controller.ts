@@ -14,6 +14,11 @@ import {
 import { productsReportService } from './products-report.service';
 import { QrReportFilters } from './qr-report.types';
 import { qrReportService } from './qr-report.service';
+import {
+  WalletReportExportQuery,
+  WalletReportFilters,
+} from './wallet-report.types';
+import { walletReportService } from './wallet-report.service';
 import { sendExcelWorkbook } from './reports.excel';
 
 export class ReportsController {
@@ -58,6 +63,19 @@ export class ReportsController {
     const filters = req.query as unknown as QrReportFilters;
     const result = await qrReportService.getKpis(filters);
     sendSuccess(res, 'QR report KPIs fetched successfully', result);
+  }
+
+  async getWalletKpis(req: AuthRequest, res: Response): Promise<void> {
+    const filters = req.query as unknown as WalletReportFilters;
+    const result = await walletReportService.getKpis(filters);
+    sendSuccess(res, 'Wallet report KPIs fetched successfully', result);
+  }
+
+  async exportWalletReport(req: AuthRequest, res: Response): Promise<void> {
+    const query = req.query as unknown as WalletReportExportQuery;
+    const { workbook, filename } =
+      await walletReportService.generateExportWorkbook(query);
+    await sendExcelWorkbook(res, workbook, filename);
   }
 }
 

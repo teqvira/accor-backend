@@ -3,6 +3,7 @@ import { env } from './config/env';
 import pool from './database/connection';
 import {
   initAccountDeletionSchema,
+  initAppSettingsAndTdsSchema,
   initCampaignSchema,
   initWithdrawalAdminReviewSchema,
   initWithdrawalRejectionNotificationSchema,
@@ -19,6 +20,7 @@ const startServer = async () => {
     await initAccountDeletionSchema();
     await initWithdrawalAdminReviewSchema();
     await initWithdrawalRejectionNotificationSchema();
+    await initAppSettingsAndTdsSchema();
     await bootstrapAdmin();
     startExpiryNotificationJob();
     startAccountDeletionJob();

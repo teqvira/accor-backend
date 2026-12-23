@@ -147,7 +147,7 @@ export const walletTransactionRepository = {
 
   sumTotalWithdrawnByUserId: async (userId: string): Promise<number> => {
     const result = await pool.query<{ total: string | null }>(
-      `SELECT COALESCE(SUM(amount), 0)::text AS total
+      `SELECT COALESCE(SUM(net_amount), 0)::text AS total
        FROM withdrawals
        WHERE user_id = $1
          AND status = 'success'`,
@@ -171,14 +171,23 @@ export const walletTransactionRepository = {
     const result = await pool.query<{ total: string | null }>(
       `SELECT COALESCE(SUM(wallet_balance), 0)::text AS total
        FROM users
-       WHERE role = 'user'`
+       WHERE role = 'user' AND deleted_at IS NULL`
     );
     return Number(result.rows[0]?.total ?? 0);
   },
 
   sumTotalSuccessfulWithdrawals: async (): Promise<number> => {
     const result = await pool.query<{ total: string | null }>(
-      `SELECT COALESCE(SUM(amount), 0)::text AS total
+      `SELECT COALESCE(SUM(net_amount), 0)::text AS total
+       FROM withdrawals
+       WHERE status = 'success'`
+    );
+    return Number(result.rows[0]?.total ?? 0);
+  },
+
+  sumTotalTdsDeducted: async (): Promise<number> => {
+    const result = await pool.query<{ total: string | null }>(
+      `SELECT COALESCE(SUM(tds_amount), 0)::text AS total
        FROM withdrawals
        WHERE status = 'success'`
     );
@@ -235,7 +244,7 @@ export const walletTransactionRepository = {
          JOIN qr_codes qc ON rt.qr_code_id = qc.id
          LEFT JOIN products p ON rt.product_id = p.id
          LEFT JOIN (
-           SELECT user_id, SUM(amount) AS total_withdrawn
+           SELECT user_id, SUM(net_amount) AS total_withdrawn
            FROM withdrawals
            WHERE status = 'success'
            GROUP BY user_id

@@ -30,4 +30,6 @@
 \i sql/migrations/028_account_deletion.sql
 \i sql/migrations/029_withdrawal_admin_review.sql
 \i sql/migrations/030_withdrawal_rejection_notification_unique.sql
+\i sql/migrations/031_withdrawal_payout_snapshot.sql
+\i sql/migrations/032_app_settings_and_withdrawal_tds.sql
 

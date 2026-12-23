@@ -52,6 +52,9 @@ export interface IWithdrawal {
   userId: string;
   payoutProfileId: string;
   amount: number;
+  tdsPercentage: number;
+  tdsAmount: number;
+  netAmount: number;
   method: PayoutMethod;
   status: WithdrawalStatus;
   provider?: PayoutProviderName;
@@ -79,6 +82,9 @@ export interface AdminWithdrawalFilters {
 export interface AdminWithdrawalItem {
   id: string;
   amount: number;
+  tdsPercentage: number;
+  tdsAmount: number;
+  netAmount: number;
   status: WithdrawalStatus;
   method: PayoutMethod;
   provider?: PayoutProviderName;
@@ -128,6 +134,9 @@ export interface CreateWithdrawalData {
   userId: string;
   payoutProfileId: string;
   amount: number;
+  tdsPercentage?: number;
+  tdsAmount?: number;
+  netAmount?: number;
   method: PayoutMethod;
   status: WithdrawalStatus;
   provider?: PayoutProviderName;

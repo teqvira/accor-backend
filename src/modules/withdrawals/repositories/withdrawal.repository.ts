@@ -23,6 +23,9 @@ interface WithdrawalRow {
   user_id: string;
   payout_profile_id: string;
   amount: string | number;
+  tds_percentage?: string | number | null;
+  tds_amount?: string | number | null;
+  net_amount?: string | number | null;
   status: WithdrawalStatus;
   transaction_reference: string | null;
   remarks: string | null;
@@ -59,11 +62,21 @@ function resolvePayoutDestination(row: WithdrawalRow): string {
 }
 
 export function mapWithdrawalRow(row: WithdrawalRow): IWithdrawal {
+  const gross = Number(row.amount);
+  const tdsPercentage = Number(row.tds_percentage ?? 0);
+  const tdsAmount = Number(row.tds_amount ?? 0);
+  const netAmount =
+    row.net_amount !== undefined && row.net_amount !== null
+      ? Number(row.net_amount)
+      : gross - tdsAmount;
   return {
     _id: row.id,
     userId: row.user_id,
     payoutProfileId: row.payout_profile_id,
-    amount: Number(row.amount),
+    amount: gross,
+    tdsPercentage,
+    tdsAmount,
+    netAmount,
     method: row.account_type ?? PayoutMethod.UPI,
     status: row.status,
     provider: (row.provider as IWithdrawal['provider']) ?? undefined,
@@ -85,10 +98,20 @@ export function mapAdminWithdrawalRow(
   options?: { maskSensitive?: boolean }
 ): AdminWithdrawalItem {
   const mask = options?.maskSensitive !== false;
+  const gross = Number(row.amount);
+  const tdsPercentage = Number(row.tds_percentage ?? 0);
+  const tdsAmount = Number(row.tds_amount ?? 0);
+  const netAmount =
+    row.net_amount !== undefined && row.net_amount !== null
+      ? Number(row.net_amount)
+      : gross - tdsAmount;
 
   return {
     id: row.id,
-    amount: Number(row.amount),
+    amount: gross,
+    tdsPercentage,
+    tdsAmount,
+    netAmount,
     status: row.status,
     method: row.account_type ?? PayoutMethod.UPI,
     provider: (row.provider as AdminWithdrawalItem['provider']) ?? undefined,
@@ -143,7 +166,9 @@ function snapshotBeneficiaryColumns(
 }
 
 const WITHDRAWAL_COLUMNS = `
-  w.id, w.user_id, w.payout_profile_id, w.amount, w.status,
+  w.id, w.user_id, w.payout_profile_id, w.amount,
+  w.tds_percentage, w.tds_amount, w.net_amount,
+  w.status,
   w.transaction_reference, w.remarks, w.provider, w.provider_payout_id,
   w.requested_at, w.processed_at, w.created_at,
   w.reviewed_by, w.utr_number, w.admin_notes,
@@ -164,16 +189,22 @@ export const withdrawalRepository = {
     const db = client ?? pool;
     const isUpi = data.method === PayoutMethod.UPI;
     const isBank = data.method === PayoutMethod.BANK;
+    const tdsPercentage = data.tdsPercentage ?? 0;
+    const tdsAmount = data.tdsAmount ?? 0;
+    const netAmount = data.netAmount ?? data.amount;
     const result = await db.query<WithdrawalRow>(
       `WITH inserted AS (
          INSERT INTO withdrawals
-           (user_id, payout_profile_id, amount, status, provider, transaction_reference,
+           (user_id, payout_profile_id, amount, tds_percentage, tds_amount, net_amount,
+            status, provider, transaction_reference,
             account_type, account_holder_name, upi_id, bank_name, account_number, ifsc_code)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
          RETURNING *
        )
        SELECT
-         i.id, i.user_id, i.payout_profile_id, i.amount, i.status,
+         i.id, i.user_id, i.payout_profile_id, i.amount,
+         i.tds_percentage, i.tds_amount, i.net_amount,
+         i.status,
          i.transaction_reference, i.remarks, i.provider, i.provider_payout_id,
          i.requested_at, i.processed_at, i.created_at,
          ${snapshotBeneficiaryColumns('i', 'p')}
@@ -183,6 +214,9 @@ export const withdrawalRepository = {
         data.userId,
         data.payoutProfileId,
         data.amount,
+        tdsPercentage,
+        tdsAmount,
+        netAmount,
         data.status,
         data.provider ?? null,
         data.providerReferenceId,
@@ -421,7 +455,9 @@ export const withdrawalRepository = {
       conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const adminColumns = `
-      w.id, w.user_id, w.payout_profile_id, w.amount, w.status,
+      w.id, w.user_id, w.payout_profile_id, w.amount,
+      w.tds_percentage, w.tds_amount, w.net_amount,
+      w.status,
       w.transaction_reference, w.remarks, w.provider, w.provider_payout_id,
       w.requested_at, w.processed_at, w.created_at,
       w.reviewed_by, w.utr_number, w.admin_notes,
@@ -464,7 +500,9 @@ export const withdrawalRepository = {
 
   findAdminById: async (id: string): Promise<AdminWithdrawalItem | null> => {
     const adminColumns = `
-      w.id, w.user_id, w.payout_profile_id, w.amount, w.status,
+      w.id, w.user_id, w.payout_profile_id, w.amount,
+      w.tds_percentage, w.tds_amount, w.net_amount,
+      w.status,
       w.transaction_reference, w.remarks, w.provider, w.provider_payout_id,
       w.requested_at, w.processed_at, w.created_at,
       w.reviewed_by, w.utr_number, w.admin_notes,

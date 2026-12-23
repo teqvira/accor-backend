@@ -5,6 +5,7 @@ import { activityService } from '../activity/activity.service';
 import { userRepository } from '../auth/repositories/user.repository';
 import { walletTransactionRepository } from './wallet-transaction.repository';
 import { env } from '../../config/env';
+import { settingsRepository } from '../settings/index';
 import { cashfreePayoutService } from '../withdrawals/providers/cashfree-payout.provider';
 import { razorpayPayoutService } from '../withdrawals/providers/razorpay-payout.provider';
 import { PayoutProviderName } from '../withdrawals/withdrawal.constants';
@@ -167,6 +168,8 @@ export class WalletService {
       razorpayUnsettled,
       dbPendingTopups,
       totalWithdrawn,
+      totalTdsDeducted,
+      tdsPercentage,
       totalUserWalletBalance,
       totalScansCount,
     ] = await Promise.all([
@@ -176,6 +179,8 @@ export class WalletService {
         : Promise.resolve(0),
       walletTransactionRepository.sumPendingAdminTopups(),
       walletTransactionRepository.sumTotalSuccessfulWithdrawals(),
+      walletTransactionRepository.sumTotalTdsDeducted(),
+      settingsRepository.getTdsPercentage(),
       walletTransactionRepository.sumAllUserWalletBalances(),
       walletTransactionRepository.countTotalScans(),
     ]);
@@ -190,6 +195,8 @@ export class WalletService {
       razorpayBalance: providerBalanceInfo.balance, // kept for backward compatibility with frontend
       unsettledBalance,
       totalWithdrawn,
+      totalTdsDeducted,
+      tdsPercentage,
       totalUserWalletBalance,
       totalScansCount,
       isRazorpayConfigured: providerBalanceInfo.isConfigured,

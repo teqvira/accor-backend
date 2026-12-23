@@ -71,6 +71,14 @@ router.get(
 );
 
 router.get(
+  '/withdraw/config',
+  ...userOnly,
+  asyncHandler<AuthRequest>((req, res) =>
+    withdrawalController.getWithdrawalConfig(req, res)
+  )
+);
+
+router.get(
   '/withdrawals/:id/status',
   ...userOnly,
   asyncHandler<AuthRequest>((req, res) =>

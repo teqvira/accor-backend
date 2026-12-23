@@ -12,6 +12,10 @@ import { otpVerificationRepository } from '../auth/repositories/otp-verification
 import { userRepository } from '../auth/repositories/user.repository';
 import { notificationsService } from '../notifications/index';
 import { assertPartnerApproved } from '../partners/partners.service';
+import {
+  calculateTdsBreakdown,
+  settingsRepository,
+} from '../settings/index';
 import { walletService } from '../wallet/wallet.service';
 import {
   PayoutMethod,
@@ -72,6 +76,9 @@ export function sanitizeWithdrawal(withdrawal: IWithdrawal) {
   return {
     id: withdrawal._id,
     amount: withdrawal.amount,
+    tdsPercentage: withdrawal.tdsPercentage,
+    tdsAmount: withdrawal.tdsAmount,
+    netAmount: withdrawal.netAmount,
     method: withdrawal.method,
     status: isRejected ? 'rejected' : withdrawal.status,
     provider: withdrawal.provider,
@@ -549,6 +556,15 @@ export class WithdrawalService {
     return this.requestWithdrawal(userId, { amount, ...extraInput });
   }
 
+  async getWithdrawalConfig() {
+    const tdsPercentage = await settingsRepository.getTdsPercentage();
+    return {
+      minWithdrawalAmount: env.MIN_WITHDRAWAL_AMOUNT,
+      tdsPercentage,
+      cooldownDays: WITHDRAWAL_COOLDOWN_DAYS,
+    };
+  }
+
   async requestWithdrawal(userId: string, input: CreateWithdrawalInput) {
     const { profile } = await this.assertWithdrawalReady(
       userId,
@@ -583,11 +599,23 @@ export class WithdrawalService {
         }
       }
 
+      const activeTdsPercentage = await settingsRepository.getTdsPercentage(client);
+      const tds = calculateTdsBreakdown(input.amount, activeTdsPercentage);
+      if (tds.netAmount < 1) {
+        throw new BadRequestError(
+          'Net payout amount after TDS must be at least ₹1',
+          `requestWithdrawal: gross=${tds.grossAmount}, tdsPct=${tds.tdsPercentage}, net=${tds.netAmount}`
+        );
+      }
+
       const createdWithdrawal = await withdrawalRepository.create(
         {
           userId,
           payoutProfileId: profile._id,
-          amount: input.amount,
+          amount: tds.grossAmount,
+          tdsPercentage: tds.tdsPercentage,
+          tdsAmount: tds.tdsAmount,
+          netAmount: tds.netAmount,
           method: profile.method,
           status: WithdrawalStatus.PENDING,
           provider: profile.provider,
@@ -602,24 +630,34 @@ export class WithdrawalService {
         client
       );
 
+      const debitRemarks =
+        tds.tdsAmount > 0
+          ? `Wallet withdrawal ${referenceId} (Gross ₹${tds.grossAmount.toFixed(2)}, TDS ${tds.tdsPercentage}%: ₹${tds.tdsAmount.toFixed(2)}, Net Payout: ₹${tds.netAmount.toFixed(2)})`
+          : `Wallet withdrawal ${referenceId}`;
+
       const walletTx = await walletService.debitInSession(
         userId,
-        input.amount,
+        tds.grossAmount,
         createdWithdrawal._id,
-        `Wallet withdrawal ${referenceId}`,
+        debitRemarks,
         client,
         'withdrawal'
       );
 
-      return { createdWithdrawal, walletTx, userName: user.name };
+      return { createdWithdrawal, walletTx, tds, userName: user.name };
     });
+
+    const notificationRemarks =
+      withdrawal.tds.tdsAmount > 0
+        ? `Wallet withdrawal ${referenceId} (TDS ${withdrawal.tds.tdsPercentage}%: ₹${withdrawal.tds.tdsAmount.toFixed(2)}, Net Payout: ₹${withdrawal.tds.netAmount.toFixed(2)})`
+        : `Wallet withdrawal ${referenceId}`;
 
     notificationsService.notifyWalletTransaction({
       userId,
       transactionId: withdrawal.walletTx._id,
-      amount: input.amount,
+      amount: withdrawal.tds.grossAmount,
       direction: 'debit',
-      remarks: `Wallet withdrawal ${referenceId}`,
+      remarks: notificationRemarks,
       userName: withdrawal.userName,
     });
 
@@ -628,9 +666,10 @@ export class WithdrawalService {
       const providerName = getActivePayoutProvider();
       const payoutProvider = getPayoutProvider(providerName);
       const readyProfile = await payoutProvider.ensureFundAccount(profile);
+      // IMPORTANT: Transfer NET amount (after TDS deduction), NOT gross amount.
       const payout = await payoutProvider.createPayout(
         readyProfile,
-        input.amount,
+        withdrawal.tds.netAmount,
         referenceId
       );
 

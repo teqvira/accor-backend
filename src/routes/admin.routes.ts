@@ -14,6 +14,7 @@ import { partnersAdminRoutes } from '../modules/partners/index';
 import { notificationsAdminRoutes } from '../modules/notifications/index';
 import { withdrawalsAdminRoutes } from '../modules/withdrawals/index';
 import { reportsAdminRoutes } from '../modules/reports/index';
+import { settingsAdminRoutes } from '../modules/settings/index';
 
 export function registerAdminRoutes(app: Express): void {
   app.use('/api/auth', authAdminRoutes);
@@ -32,6 +33,7 @@ export function registerAdminRoutes(app: Express): void {
   app.use('/api/campaigns', campaignsRoutes);
   app.use('/api/notifications', notificationsAdminRoutes);
   app.use('/api/reports', reportsAdminRoutes);
+  app.use('/api/settings', settingsAdminRoutes);
 }
 
 
