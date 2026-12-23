@@ -7,6 +7,11 @@ import {
   PartnerReportFilters,
 } from './partners-report.types';
 import { partnersReportService } from './partners-report.service';
+import {
+  ProductReportExportQuery,
+  ProductReportFilters,
+} from './products-report.types';
+import { productsReportService } from './products-report.service';
 import { sendExcelWorkbook } from './reports.excel';
 
 export class ReportsController {
@@ -26,6 +31,24 @@ export class ReportsController {
     const query = req.query as unknown as PartnerReportExportQuery;
     const { workbook, filename } =
       await partnersReportService.generateExportWorkbook(query);
+    await sendExcelWorkbook(res, workbook, filename);
+  }
+
+  async getProductKpis(req: AuthRequest, res: Response): Promise<void> {
+    const filters = req.query as unknown as ProductReportFilters;
+    const result = await productsReportService.getKpis(filters);
+    sendSuccess(res, 'Product report KPIs fetched successfully', result);
+  }
+
+  async getProductFilterOptions(_req: AuthRequest, res: Response): Promise<void> {
+    const result = await productsReportService.getFilterOptions();
+    sendSuccess(res, 'Product report filter options fetched successfully', result);
+  }
+
+  async exportProductReport(req: AuthRequest, res: Response): Promise<void> {
+    const query = req.query as unknown as ProductReportExportQuery;
+    const { workbook, filename } =
+      await productsReportService.generateExportWorkbook(query);
     await sendExcelWorkbook(res, workbook, filename);
   }
 }

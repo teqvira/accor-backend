@@ -8,10 +8,15 @@ import {
   partnersReportFilterOptionsQuerySchema,
   partnersReportFiltersQuerySchema,
 } from './partners-report.validator';
+import {
+  productsReportExportQuerySchema,
+  productsReportFiltersQuerySchema,
+} from './products-report.validator';
 import { reportsController } from './reports.controller';
 
 const router = Router();
 
+// ── Partner Reports ──────────────────────────────────────────────────────────
 router.get(
   '/partners/kpis',
   ...adminOnly,
@@ -36,6 +41,33 @@ router.get(
   validate(partnersReportExportQuerySchema, 'query'),
   asyncHandler<AuthRequest>((req, res) =>
     reportsController.exportPartnerReport(req, res)
+  )
+);
+
+// ── Product Reports ──────────────────────────────────────────────────────────
+router.get(
+  '/products/kpis',
+  ...adminOnly,
+  validate(productsReportFiltersQuerySchema, 'query'),
+  asyncHandler<AuthRequest>((req, res) =>
+    reportsController.getProductKpis(req, res)
+  )
+);
+
+router.get(
+  '/products/filters',
+  ...adminOnly,
+  asyncHandler<AuthRequest>((req, res) =>
+    reportsController.getProductFilterOptions(req, res)
+  )
+);
+
+router.get(
+  '/products/export',
+  ...adminOnly,
+  validate(productsReportExportQuerySchema, 'query'),
+  asyncHandler<AuthRequest>((req, res) =>
+    reportsController.exportProductReport(req, res)
   )
 );
 
