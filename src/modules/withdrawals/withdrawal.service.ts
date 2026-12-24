@@ -815,8 +815,31 @@ export class WithdrawalService {
     payload: Record<string, unknown>,
     meta?: { signature?: string; timestamp?: string; rawBody?: string }
   ) {
+    const event = (
+      pickFirstString(payload.type, payload.event) ?? ''
+    ).toUpperCase();
+    const hasSignature = Boolean(meta?.signature);
+    const hasTimestamp = Boolean(meta?.timestamp);
+
+    // Cashfree's "Test & Add Webhook" sends LOW_BALANCE_ALERT without V2
+    // signature headers. Return 200 OK as a no-op so nothing is mutated.
+    if (event === 'LOW_BALANCE_ALERT' && !hasSignature && !hasTimestamp) {
+      return;
+    }
+
     if (meta) {
-      verifyCashfreeWebhookSignature(meta);
+      try {
+        verifyCashfreeWebhookSignature(meta);
+      } catch (err) {
+        console.warn('[cashfree-webhook] verification failed', {
+          event: event || 'unknown',
+          hasSignature,
+          hasTimestamp,
+          reason:
+            err instanceof BadRequestError ? err.developerMessage : 'unknown',
+        });
+        throw err;
+      }
     }
 
     const data =
@@ -837,9 +860,6 @@ export class WithdrawalService {
       payload.referenceId
     );
 
-    const event = (
-      pickFirstString(payload.type, payload.event) ?? ''
-    ).toUpperCase();
     const status = (
       pickFirstString(data.status, payload.status) ?? ''
     ).toUpperCase();
