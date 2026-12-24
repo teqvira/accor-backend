@@ -690,8 +690,20 @@ export class AuthService {
   async forgotPassword(email: string) {
     const user = await userRepository.findByEmail(email);
     if (!user) {
-      return { message: 'If the email exists, an OTP has been sent' };
+      throw new NotFoundError(
+        'No account found with this email address',
+        `forgotPassword: no user found for email=${email}`
+      );
     }
+
+    if (!ADMIN_ROLES.includes(user.role)) {
+      throw new UnauthorizedError(
+        'Password reset by email is only available for admin accounts',
+        `forgotPassword: non-admin role attempted reset role=${user.role}, userId=${user._id}`
+      );
+    }
+
+    assertAccountAccessible(user, 'forgotPassword');
 
     await assertOtpResendAllowed({ email, purpose: 'password_reset' });
 
@@ -701,17 +713,33 @@ export class AuthService {
       await sendOtpEmail(user.email, otp);
     }
 
-    return { message: 'If the email exists, an OTP has been sent' };
+    return { message: 'Verification code sent to your email' };
   }
 
   async verifyPasswordOtp(email: string, otp: string) {
     const user = await userRepository.findByEmail(email);
+    if (!user) {
+      throw new NotFoundError(
+        'No account found with this email address',
+        `verifyPasswordOtp: no user found for email=${email}`
+      );
+    }
+
+    if (!ADMIN_ROLES.includes(user.role)) {
+      throw new UnauthorizedError(
+        'Password reset by email is only available for admin accounts',
+        `verifyPasswordOtp: non-admin role attempted reset role=${user.role}, userId=${user._id}`
+      );
+    }
+
+    assertAccountAccessible(user, 'verifyPasswordOtp');
+
     const otpRecord = await otpVerificationRepository.findLatestActive({
       email,
       purpose: 'password_reset',
     });
 
-    if (!user || !otpRecord) {
+    if (!otpRecord) {
       throw new BadRequestError(
         'No password reset request found. Please request a new OTP',
         `verifyPasswordOtp: missing otp for email=${email}`
@@ -754,6 +782,15 @@ export class AuthService {
         `resetPasswordWithToken: user not found userId=${payload.sub}`
       );
     }
+
+    if (!ADMIN_ROLES.includes(user.role)) {
+      throw new UnauthorizedError(
+        'Password reset by email is only available for admin accounts',
+        `resetPasswordWithToken: non-admin role attempted reset role=${user.role}, userId=${user._id}`
+      );
+    }
+
+    assertAccountAccessible(user, 'resetPasswordWithToken');
 
     const hashed = await bcrypt.hash(newPassword, 12);
     await userRepository.updatePassword(user._id, hashed);

@@ -16,6 +16,14 @@ function formatZodDeveloperMessage(err: ZodError): string {
   return details || err.message;
 }
 
+function formatZodUserMessage(err: ZodError): string {
+  const firstMessage = err.issues[0]?.message;
+  if (!firstMessage || firstMessage.startsWith('Invalid input:')) {
+    return 'Please check your input and try again';
+  }
+  return firstMessage;
+}
+
 export function errorHandler(
   err: unknown,
   _req: Request,
@@ -33,7 +41,7 @@ export function errorHandler(
     sendError(
       res,
       400,
-      'Please check your input and try again',
+      formatZodUserMessage(err),
       `Validation failed: ${formatZodDeveloperMessage(err)}`,
       { errors: err.flatten().fieldErrors }
     );

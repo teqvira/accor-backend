@@ -62,17 +62,26 @@ export const verifyMobileOtpSchema = z.object({
   appVersion: z.string().min(1).max(50).optional(),
 });
 
+const emailSchema = z
+  .string()
+  .trim()
+  .min(1, 'Email is required')
+  .email('Please enter a valid email address');
+
 export const forgotPasswordSchema = z.object({
-  email: z.string().email(),
+  email: emailSchema,
 });
 
 export const verifyPasswordOtpSchema = z.object({
-  email: z.string().email(),
-  otp: z.string().min(4).max(8),
+  email: emailSchema,
+  otp: z
+    .string()
+    .trim()
+    .regex(/^\d{4,8}$/, 'OTP must be 4 to 8 digits'),
 });
 
 export const resetPasswordWithTokenSchema = z.object({
-  resetToken: z.string().min(1),
+  resetToken: z.string().trim().min(1, 'Reset token is required'),
   newPassword: passwordSchema,
 });
 
